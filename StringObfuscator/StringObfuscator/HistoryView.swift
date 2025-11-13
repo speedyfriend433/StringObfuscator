@@ -1,5 +1,5 @@
 //
-//  HistoryView.swift
+//  HistoryView.swift 
 //  StringObfuscator
 //
 
@@ -7,141 +7,158 @@ import SwiftUI
 
 struct HistoryView: View {
     @ObservedObject var historyManager: HistoryManager
+    @EnvironmentObject var themeManager: ThemeManager
     @Environment(\.dismiss) var dismiss
     @State private var searchText = ""
-    @State private var selectedFilter: ObfuscationMethod?
     
     var filteredHistory: [ObfuscationResult] {
-        var results = historyManager.history
-        
-        if !searchText.isEmpty {
-            results = historyManager.searchHistory(query: searchText)
-        }
-        
-        if let filter = selectedFilter {
-            results = results.filter { $0.method == filter.rawValue }
-        }
-        
-        return results
+        searchText.isEmpty ? historyManager.history : historyManager.searchHistory(query: searchText)
     }
     
     var body: some View {
         NavigationView {
-            List {
-                if !filteredHistory.isEmpty {
-                    ForEach(filteredHistory) { result in
-                        HistoryRowView(result: result)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    withAnimation {
-                                        historyManager.deleteResult(result)
-                                    }
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                    }
+            ZStack {
+                ThemeManager.Colors.background.ignoresSafeArea()
+                
+                if filteredHistory.isEmpty {
+                    emptyState
                 } else {
-                    ContentUnavailableView(
-                        "No History",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("Your obfuscation history will appear here")
-                    )
+                    historyList
                 }
             }
-            .searchable(text: $searchText, prompt: "Search history")
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
+            .searchable(text: $searchText, prompt: "Search history...")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") {
-                        dismiss()
+                    Button(action: { dismiss() }) {
+                        Text("Done")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(ThemeManager.Colors.accent)
                     }
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button(role: .destructive, action: {
-                            historyManager.clearHistory()
-                        }) {
-                            Label("Clear All", systemImage: "trash")
+                    Button(action: { historyManager.clearHistory() }) {
+                        Image(systemName: "trash")
+                            .foregroundColor(ThemeManager.Colors.accent)
+                    }
+                    .disabled(historyManager.history.isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(themeManager.isDarkMode ? .dark : .light)
+    }
+    
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "clock")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(ThemeManager.Colors.secondaryText)
+            
+            Text("No History")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(ThemeManager.Colors.primaryText)
+            
+            Text("Your operations will appear here")
+                .font(.system(size: 14))
+                .foregroundColor(ThemeManager.Colors.secondaryText)
+        }
+    }
+    
+    private var historyList: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(filteredHistory) { result in
+                    HistoryCard(result: result) {
+                        withAnimation {
+                            historyManager.deleteResult(result)
                         }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
                     }
                 }
             }
+            .padding()
         }
     }
 }
 
-struct HistoryRowView: View {
+struct HistoryCard: View {
     let result: ObfuscationResult
+    let onDelete: () -> Void
     @State private var isExpanded = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: ObfuscationMethod.allCases.first(where: { $0.rawValue == result.method })?.icon ?? "doc.text")
-                    .foregroundColor(.blue)
+                if let method = ObfuscationMethod.allCases.first(where: { $0.rawValue == result.method }) {
+                    Image(systemName: method.icon)
+                        .font(.system(size: 16))
+                        .foregroundColor(ThemeManager.Colors.accent)
+                        .frame(width: 24)
+                }
                 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(result.method)
-                        .font(.headline)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(ThemeManager.Colors.primaryText)
+                    
                     Text(result.formattedTimestamp)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundColor(ThemeManager.Colors.secondaryText)
                 }
                 
                 Spacer()
                 
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .foregroundColor(.secondary)
+                Button(action: { withAnimation(.spring()) { isExpanded.toggle() }}) {
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(ThemeManager.Colors.secondaryText)
+                }
             }
             
             if isExpanded {
                 Divider()
+                    .background(ThemeManager.Colors.border)
                 
-                VStack(alignment: .leading, spacing: 12) {
-                    DetailRow(
-                        title: "Original",
-                        content: result.originalText,
-                        icon: "doc.plaintext"
-                    )
-                    
-                    DetailRow(
-                        title: "Obfuscated",
-                        content: result.obfuscatedText,
-                        icon: "lock.doc"
-                    )
+                VStack(alignment: .leading, spacing: 10) {
+                    ContentBlock(label: "ORIGINAL", content: result.originalText)
+                    ContentBlock(label: "RESULT", content: result.obfuscatedText)
                 }
             }
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.spring()) {
-                isExpanded.toggle()
+        .padding(14)
+        .background(ThemeManager.Colors.secondaryBackground)
+        .cornerRadius(10)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(ThemeManager.Colors.border, lineWidth: 1)
+        )
+        .contextMenu {
+            Button(action: {
+                UIPasteboard.general.string = result.obfuscatedText
+            }) {
+                Label("Copy Result", systemImage: "doc.on.doc")
+            }
+            
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete", systemImage: "trash")
             }
         }
     }
 }
 
-struct DetailRow: View {
-    let title: String
+struct ContentBlock: View {
+    let label: String
     let content: String
-    let icon: String
     @State private var showCopied = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Image(systemName: icon)
-                    .font(.caption)
-                Text(title)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.secondary)
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .tracking(0.5)
                 
                 Spacer()
                 
@@ -153,18 +170,19 @@ struct DetailRow: View {
                     }
                 }) {
                     Image(systemName: showCopied ? "checkmark" : "doc.on.doc")
-                        .foregroundColor(showCopied ? .green : .blue)
+                        .font(.system(size: 11))
+                        .foregroundColor(showCopied ? ThemeManager.Colors.accent : ThemeManager.Colors.secondaryText)
                 }
-                .buttonStyle(.plain)
             }
             
             Text(content)
-                .font(.system(.body, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
+                .foregroundColor(ThemeManager.Colors.primaryText)
+                .lineLimit(3)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemGray6))
+                .background(ThemeManager.Colors.tertiaryBackground)
                 .cornerRadius(6)
-                .lineLimit(3)
         }
     }
 }

@@ -7,248 +7,498 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var viewModel = ObfuscationViewModel()
+    @StateObject private var analyticsManager = AnalyticsManager()
+    @StateObject private var themeManager = ThemeManager()
+    
     @State private var showHistory = false
     @State private var showSettings = false
+    @State private var showQRCode = false
+    @State private var showBatchProcessing = false
+    @State private var showMultiLayer = false
+    @State private var showAnalytics = false
+    @State private var showCodeGenerator = false
+    @State private var selectedLanguage: ProgrammingLanguage = .swift
     
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: 20) {
-                    modeToggle
-                    methodPicker
-                    inputSection
-                    
-                    if viewModel.requiresKey {
-                        keySection
-                    }
-                    
-                    if viewModel.selectedMethod == .caesar {
-                        caesarShiftSection
-                    }
-                    actionButtons
-                    outputSection
+                VStack(spacing: 16) {
+                    quickActionsGrid
+                    mainContentSection
                 }
                 .padding()
             }
-            .navigationTitle("String Obfuscator")
+            .background(ThemeManager.Colors.background.ignoresSafeArea())
+            .navigationTitle("Obfuscator")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { showHistory = true }) {
-                        Image(systemName: "clock.arrow.circlepath")
-                    }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
                     Button(action: { showSettings = true }) {
                         Image(systemName: "gearshape")
+                            .foregroundColor(ThemeManager.Colors.primaryText)
                     }
                 }
             }
+            .preferredColorScheme(themeManager.isDarkMode ? .dark : .light)
             .sheet(isPresented: $showHistory) {
                 HistoryView(historyManager: viewModel.historyManager)
+                    .environmentObject(themeManager)
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+                    .environmentObject(themeManager)
+            }
+            .sheet(isPresented: $showQRCode) {
+                QRCodeView(text: viewModel.outputText)
+                    .environmentObject(themeManager)
+            }
+            .sheet(isPresented: $showBatchProcessing) {
+                BatchProcessingView()
+                    .environmentObject(themeManager)
+            }
+            .sheet(isPresented: $showMultiLayer) {
+                MultiLayerView()
+                    .environmentObject(themeManager)
+            }
+            .sheet(isPresented: $showAnalytics) {
+                AnalyticsView(analyticsManager: analyticsManager)
+                    .environmentObject(themeManager)
+            }
+            .sheet(isPresented: $showCodeGenerator) {
+                CodeGeneratorView(
+                    result: createCurrentResult(),
+                    selectedLanguage: $selectedLanguage
+                )
+                .environmentObject(themeManager)
             }
             .alert("Error", isPresented: $viewModel.showError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(viewModel.errorMessage ?? "Unknown error")
             }
-            .overlay(
-                Group {
-                    if viewModel.showSuccess {
-                        successBanner
-                    }
-                }
-            )
         }
     }
     
-    // MARK: - Components
-    
-    private var modeToggle: some View {
-        Picker("Mode", selection: $viewModel.isEncrypting) {
-            Text("Encrypt").tag(true)
-            Text("Decrypt").tag(false)
+    // MARK: - Quick Actions Grid
+    private var quickActionsGrid: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Quick Actions")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+                Spacer()
+            }
+            
+            LazyVGrid(columns: [
+                GridItem(.flexible()),
+                GridItem(.flexible()),
+                GridItem(.flexible())
+            ], spacing: 10) {
+                QuickActionItem(
+                    icon: "square.stack.3d.up",
+                    title: "Multi-Layer",
+                    action: { showMultiLayer = true }
+                )
+                
+                QuickActionItem(
+                    icon: "rectangle.stack",
+                    title: "Batch",
+                    action: { showBatchProcessing = true }
+                )
+                
+                QuickActionItem(
+                    icon: "qrcode",
+                    title: "QR Code",
+                    action: { showQRCode = true }
+                )
+                .opacity(viewModel.outputText.isEmpty ? 0.4 : 1.0)
+                .disabled(viewModel.outputText.isEmpty)
+                
+                QuickActionItem(
+                    icon: "chevron.left.forwardslash.chevron.right",
+                    title: "Code Gen",
+                    action: { showCodeGenerator = true }
+                )
+                .opacity(viewModel.outputText.isEmpty ? 0.4 : 1.0)
+                .disabled(viewModel.outputText.isEmpty)
+                
+                QuickActionItem(
+                    icon: "chart.bar",
+                    title: "Analytics",
+                    action: { showAnalytics = true }
+                )
+                
+                QuickActionItem(
+                    icon: "clock",
+                    title: "History",
+                    action: { showHistory = true }
+                )
+            }
         }
-        .pickerStyle(.segmented)
     }
     
-    private var methodPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Obfuscation Method")
-                .font(.headline)
+    // MARK: - Main Content
+    private var mainContentSection: some View {
+        VStack(spacing: 16) {
+            selectionSection
+            inputSection
+            
+            if viewModel.requiresKey {
+                keyInputSection
+            }
+            
+            if viewModel.selectedMethod == .caesar {
+                caesarShiftSection
+            }
+            actionButtonsSection
+            
+            if !viewModel.outputText.isEmpty {
+                outputSection
+            }
+        }
+    }
+    
+    // MARK: - Selection Section
+    private var selectionSection: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 0) {
+                ModeButton(
+                    title: "Encrypt",
+                    isSelected: viewModel.isEncrypting,
+                    action: { viewModel.isEncrypting = true }
+                )
+                
+                ModeButton(
+                    title: "Decrypt",
+                    isSelected: !viewModel.isEncrypting,
+                    action: { viewModel.isEncrypting = false }
+                )
+            }
+            .frame(height: 44)
+            .background(ThemeManager.Colors.tertiaryBackground)
+            .cornerRadius(10)
             
             Menu {
                 ForEach(ObfuscationMethod.allCases) { method in
                     Button(action: { viewModel.selectedMethod = method }) {
-                        Label(method.rawValue, systemImage: method.icon)
+                        HStack {
+                            Image(systemName: method.icon)
+                            Text(method.rawValue)
+                        }
                     }
                 }
             } label: {
                 HStack {
                     Image(systemName: viewModel.selectedMethod.icon)
-                    Text(viewModel.selectedMethod.rawValue)
+                        .font(.system(size: 16))
+                        .foregroundColor(ThemeManager.Colors.secondaryText)
+                        .frame(width: 24)
+                    
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(viewModel.selectedMethod.rawValue)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(ThemeManager.Colors.primaryText)
+                        
+                        Text(viewModel.selectedMethod.description)
+                            .font(.system(size: 12))
+                            .foregroundColor(ThemeManager.Colors.secondaryText)
+                            .lineLimit(1)
+                    }
+                    
                     Spacer()
-                    Image(systemName: "chevron.down")
+                    
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12))
+                        .foregroundColor(ThemeManager.Colors.secondaryText)
                 }
                 .padding()
-                .background(Color(.systemGray6))
+                .background(ThemeManager.Colors.secondaryBackground)
                 .cornerRadius(10)
             }
-            
-            Text(viewModel.selectedMethod.description)
-                .font(.caption)
-                .foregroundColor(.secondary)
         }
     }
     
+    // MARK: - Input Section
     private var inputSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Input Text")
-                    .font(.headline)
+                Text("INPUT")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .tracking(1)
+                
                 Spacer()
-                Text("\(viewModel.inputText.count) characters")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                
+                Text("\(viewModel.inputText.count)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .monospacedDigit()
             }
             
-            TextEditor(text: $viewModel.inputText)
-                .frame(minHeight: 120)
-                .padding(8)
-                .background(Color(.systemGray6))
-                .cornerRadius(10)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.blue.opacity(0.3), lineWidth: 1)
-                )
+            ZStack(alignment: .topLeading) {
+                if viewModel.inputText.isEmpty {
+                    Text("Enter text to obfuscate...")
+                        .font(.system(size: 15))
+                        .foregroundColor(ThemeManager.Colors.secondaryText.opacity(0.5))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 12)
+                }
+                
+                TextEditor(text: $viewModel.inputText)
+                    .font(.system(size: 15, design: .monospaced))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .scrollContentBackground(.hidden)
+                    .padding(4)
+            }
+            .frame(minHeight: 120)
+            .background(ThemeManager.Colors.tertiaryBackground)
+            .cornerRadius(8)
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(ThemeManager.Colors.border, lineWidth: 1)
+            )
         }
     }
     
-    private var keySection: some View {
+    // MARK: - Key Input Section
+    private var keyInputSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Encryption Key")
-                    .font(.headline)
+                Text("ENCRYPTION KEY")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .tracking(1)
+                
                 Spacer()
+                
                 Button(action: viewModel.generateKey) {
-                    Label("Generate", systemImage: "key.fill")
-                        .font(.caption)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10))
+                        Text("Generate")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(ThemeManager.Colors.accent)
                 }
-                .buttonStyle(.bordered)
             }
             
             HStack {
-                SecureField("Enter encryption key", text: $viewModel.encryptionKey)
-                    .textFieldStyle(.roundedBorder)
+                SecureField("", text: $viewModel.encryptionKey, prompt: Text("Enter key...").foregroundColor(ThemeManager.Colors.secondaryText.opacity(0.5)))
+                    .font(.system(size: 14, design: .monospaced))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(ThemeManager.Colors.tertiaryBackground)
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(ThemeManager.Colors.border, lineWidth: 1)
+                    )
                 
-                Button(action: {
-                    viewModel.encryptionKey = ""
-                }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
+                if !viewModel.encryptionKey.isEmpty {
+                    Button(action: { viewModel.encryptionKey = "" }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(ThemeManager.Colors.secondaryText)
+                    }
                 }
             }
         }
     }
     
+    // MARK: - Caesar Shift Section
     private var caesarShiftSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Caesar Shift: \(viewModel.caesarShift)")
-                .font(.headline)
+            HStack {
+                Text("SHIFT VALUE")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .tracking(1)
+                
+                Spacer()
+                
+                Text("\(viewModel.caesarShift)")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .monospacedDigit()
+            }
             
-            Stepper("Shift Value", value: $viewModel.caesarShift, in: 1...25)
-                .labelsHidden()
-            
-            Slider(value: Binding(
-                get: { Double(viewModel.caesarShift) },
-                set: { viewModel.caesarShift = Int($0) }
-            ), in: 1...25, step: 1)
+            Slider(
+                value: Binding(
+                    get: { Double(viewModel.caesarShift) },
+                    set: { viewModel.caesarShift = Int($0) }
+                ),
+                in: 1...25,
+                step: 1
+            )
+            .tint(ThemeManager.Colors.accent)
         }
     }
     
-    private var actionButtons: some View {
-        HStack(spacing: 12) {
-            Button(action: viewModel.process) {
-                HStack {
+    // MARK: - Action Buttons
+    private var actionButtonsSection: some View {
+        HStack(spacing: 10) {
+            Button(action: {
+                let startTime = Date()
+                viewModel.process()
+                let processingTime = Date().timeIntervalSince(startTime)
+                
+                if !viewModel.outputText.isEmpty {
+                    analyticsManager.recordOperation(
+                        method: viewModel.selectedMethod,
+                        isEncryption: viewModel.isEncrypting,
+                        characterCount: viewModel.inputText.count,
+                        processingTime: processingTime
+                    )
+                }
+            }) {
+                HStack(spacing: 8) {
                     if viewModel.isProcessing {
                         ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .progressViewStyle(CircularProgressViewStyle(tint: ThemeManager.Colors.secondaryBackground))
+                            .scaleEffect(0.8)
                     } else {
                         Image(systemName: viewModel.isEncrypting ? "lock.fill" : "lock.open.fill")
+                            .font(.system(size: 14, weight: .semibold))
                     }
                     Text(viewModel.isEncrypting ? "Encrypt" : "Decrypt")
+                        .font(.system(size: 15, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity)
-                .padding()
-                .background(viewModel.canProcess ? Color.blue : Color.gray)
-                .foregroundColor(.white)
+                .frame(height: 48)
+                .background(viewModel.canProcess ? ThemeManager.Colors.accent : ThemeManager.Colors.tertiaryBackground)
+                .foregroundColor(viewModel.canProcess ? ThemeManager.Colors.secondaryBackground : ThemeManager.Colors.secondaryText)
                 .cornerRadius(10)
             }
             .disabled(!viewModel.canProcess)
             
             Button(action: viewModel.swapInputOutput) {
                 Image(systemName: "arrow.up.arrow.down")
-                    .padding()
-                    .background(Color(.systemGray6))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(viewModel.outputText.isEmpty ? ThemeManager.Colors.secondaryText : ThemeManager.Colors.primaryText)
+                    .frame(width: 48, height: 48)
+                    .background(ThemeManager.Colors.tertiaryBackground)
                     .cornerRadius(10)
             }
             .disabled(viewModel.outputText.isEmpty)
             
             Button(action: viewModel.clearAll) {
                 Image(systemName: "trash")
-                    .padding()
-                    .background(Color(.systemGray6))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .frame(width: 48, height: 48)
+                    .background(ThemeManager.Colors.tertiaryBackground)
                     .cornerRadius(10)
             }
         }
     }
     
+    // MARK: - Output Section
     private var outputSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Output Text")
-                    .font(.headline)
+                Text("OUTPUT")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .tracking(1)
+                
                 Spacer()
-                if !viewModel.outputText.isEmpty {
+                
+                Menu {
                     Button(action: viewModel.copyToClipboard) {
                         Label("Copy", systemImage: "doc.on.doc")
-                            .font(.caption)
                     }
-                    .buttonStyle(.bordered)
+                    
+                    Button(action: { showQRCode = true }) {
+                        Label("Generate QR", systemImage: "qrcode")
+                    }
+                    
+                    Button(action: { showCodeGenerator = true }) {
+                        Label("Generate Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 16))
+                        .foregroundColor(ThemeManager.Colors.primaryText)
                 }
             }
             
-            TextEditor(text: .constant(viewModel.outputText))
-                .frame(minHeight: 120)
-                .padding(8)
-                .background(Color(.systemGray6))
-                .cornerRadius(10)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.green.opacity(0.3), lineWidth: 1)
-                )
+            ScrollView {
+                Text(viewModel.outputText)
+                    .font(.system(size: 14, design: .monospaced))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .frame(minHeight: 120, maxHeight: 200)
+            .background(ThemeManager.Colors.tertiaryBackground)
+            .cornerRadius(8)
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(ThemeManager.Colors.border, lineWidth: 1)
+            )
         }
     }
     
-    private var successBanner: some View {
-        VStack {
-            HStack {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                Text("Success!")
-                    .fontWeight(.semibold)
+    private func createCurrentResult() -> ObfuscationResult {
+        ObfuscationResult(
+            originalText: viewModel.inputText,
+            obfuscatedText: viewModel.outputText,
+            method: viewModel.selectedMethod,
+            isEncryption: viewModel.isEncrypting
+        )
+    }
+}
+
+// MARK: - Quick Action Item Component
+struct QuickActionItem: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(ThemeManager.Colors.primaryText)
+                    .frame(height: 24)
+                
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(ThemeManager.Colors.secondaryText)
+                    .lineLimit(1)
             }
-            .padding()
-            .background(Color(.systemBackground))
+            .frame(maxWidth: .infinity)
+            .frame(height: 70)
+            .background(ThemeManager.Colors.secondaryBackground)
             .cornerRadius(10)
-            .shadow(radius: 10)
-            Spacer()
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(ThemeManager.Colors.border, lineWidth: 1)
+            )
         }
-        .padding()
-        .transition(.move(edge: .top).combined(with: .opacity))
-        .animation(.spring(), value: viewModel.showSuccess)
+    }
+}
+
+// MARK: - Mode Button Component
+struct ModeButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(isSelected ? ThemeManager.Colors.secondaryBackground : ThemeManager.Colors.secondaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(isSelected ? ThemeManager.Colors.accent : Color.clear)
+                .cornerRadius(8)
+        }
+        .padding(.horizontal, 2)
     }
 }

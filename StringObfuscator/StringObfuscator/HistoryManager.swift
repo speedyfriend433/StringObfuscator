@@ -20,7 +20,6 @@ class HistoryManager: ObservableObject {
     func addResult(_ result: ObfuscationResult) {
         history.insert(result, at: 0)
         
-        // Keep only the most recent items
         if history.count > maxHistoryItems {
             history = Array(history.prefix(maxHistoryItems))
         }

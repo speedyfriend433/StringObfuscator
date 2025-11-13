@@ -1,5 +1,5 @@
 //
-//  ObfuscationMethod.swift
+//  ObfuscationMethod.swift 
 //  StringObfuscator
 //
 
@@ -47,14 +47,14 @@ enum ObfuscationMethod: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .base64: return "textformat.123"
-        case .xor: return "lock.shield"
-        case .caesar: return "key.horizontal"
+        case .xor: return "shield.lefthalf.filled"
+        case .caesar: return "key"
         case .hex: return "number.square"
-        case .rot13: return "rotate.right"
+        case .rot13: return "arrow.triangle.2.circlepath"
         case .reverse: return "arrow.left.arrow.right"
         case .aes256: return "lock.fill"
-        case .customMap: return "map"
-        case .unicode: return "u.circle"
+        case .customMap: return "map.fill"
+        case .unicode: return "character.cursor.ibeam"
         case .binary: return "01.circle"
         }
     }
